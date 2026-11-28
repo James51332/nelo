@@ -1,24 +1,40 @@
 //! Helper methods to render splines
 
 use crate::render::{Encoder, MeshVertex, Polyline, RenderCommand, StrokeVertex};
-use crate::scene::{Arrow, Fill, Scene, Spline, Stroke, Visibility};
+use crate::scene::{Arrow, Color, Fill, Scene, Spline, Stroke, Visibility};
 use glam::{Affine2, Mat2, Vec2};
 
 // ----- Polyline -----
 
 impl Polyline {
-    /// Flattens a spline in world space, drawn from `start_alpha` to `vis` of the way
+    /// Flattens a spline in world space, drawn from `start_alpha` to `trace` of the way
     /// to `end_alpha`.
-    pub fn from_spline(spline: &Spline, affine: Affine2, scale: f32, time: f32, vis: f32) -> Self {
+    pub fn from_spline(
+        spline: &Spline,
+        affine: Affine2,
+        scale: f32,
+        time: f32,
+        trace: f32,
+    ) -> Self {
         let start = spline.start_alpha.sample(time);
         let end = spline.end_alpha.sample(time);
-        let end = start + vis * (end - start);
+        let end = start + trace * (end - start);
         let path = spline
             .spline_path
             .sample(time)
             .map(move |v| affine.matrix2 * v + affine.translation);
         Self::flatten(&path, start, end, scale)
     }
+}
+
+/// The entity's opacity: its visibility amount, clamped.
+pub(crate) fn opacity(visibility: Option<&Visibility>, time: f32) -> f32 {
+    visibility.map_or(1.0, |v| v.amount.sample(time).clamp(0.0, 1.0))
+}
+
+/// The fraction of a spline the stroke draws, clamped.
+pub(crate) fn trace(stroke: Option<&Stroke>, time: f32) -> f32 {
+    stroke.map_or(1.0, |s| s.trace.sample(time).clamp(0.0, 1.0))
 }
 
 // ----- RenderCommand -----
@@ -39,28 +55,49 @@ impl RenderCommand {
             return Vec::new();
         }
 
-        // Get the visibility.
-        let vis = visibility.map_or(1.0, |v| v.amount.sample(time).clamp(0.0, 1.0));
-        if vis <= 0.005 {
+        let opacity = opacity(visibility, time);
+        if opacity <= 0.005 {
             return Vec::new();
         }
 
-        let polyline = Polyline::from_spline(spline, affine, scale, time, vis);
-        Self::polyline(polyline, spline.close.sample(time), time, fill, stroke)
+        // Fill the whole spline. The stroke only draws its traced fraction.
+        let flatten = |trace| Polyline::from_spline(spline, affine, scale, time, trace);
+        let close = spline.close.sample(time);
+        let trace = trace(stroke, time);
+        let stroke = stroke.filter(|_| trace > 0.0);
+        if trace >= 0.999 || stroke.is_none() {
+            return Self::polyline(flatten(1.0), close, time, fill, stroke, opacity);
+        }
+
+        let mut commands = Vec::new();
+        if fill.is_some() {
+            commands = Self::polyline(flatten(1.0), close, time, fill, None, opacity);
+        }
+        commands.extend(Self::polyline(
+            flatten(trace),
+            false,
+            time,
+            None,
+            stroke,
+            opacity,
+        ));
+        commands
     }
 
     /// Polyline can convert to command using `to_stroke` and `to_fill`, but this
-    /// method doesn't clone the polyline unless required.
+    /// method doesn't clone the polyline unless required. Colors are scaled by `opacity`.
     pub fn polyline(
         polyline: Polyline,
         close: bool,
         time: f32,
         fill: Option<&Fill>,
         stroke: Option<&Stroke>,
+        opacity: f32,
     ) -> Vec<Self> {
         // Closures to consume the polyline into command.
         let fill_command = |polyline: Polyline, fill: &Fill| {
-            let color = fill.color.sample(time);
+            let mut color = fill.color.sample(time);
+            color.alpha *= opacity;
             let map = |(_, pos)| MeshVertex::new(pos, Vec2::ZERO, color);
             let vertices = polyline.into_iter().map(map).collect();
             RenderCommand::Polygon { vertices }
@@ -69,7 +106,11 @@ impl RenderCommand {
         let stroke_command = move |polyline: Polyline, stroke: &Stroke| {
             let color = stroke.color.sample(time);
             let weight = stroke.weight.sample(time);
-            let map = |(a, pos)| StrokeVertex::new(pos, color.sample(a), weight.sample(a));
+            let color = move |a| {
+                let c: Color = color.sample(a);
+                c.with_alpha(c.alpha * opacity)
+            };
+            let map = |(a, pos)| StrokeVertex::new(pos, color(a), weight.sample(a));
             let vertices = polyline.into_iter().map(map).collect();
             RenderCommand::Stroke { vertices, close }
         };
@@ -133,8 +174,13 @@ pub(crate) fn arrows(encoder: &mut Encoder, scene: &Scene, time: f32, _size: (u3
             encoder.add_command(id, command, z_index);
         }
 
-        // Compute how we rotate and scale our triangle.
-        let end = spline.end_alpha.sample(time);
+        // Compute how we rotate and scale our triangle. The head follows the trace.
+        let opacity = opacity(vis, time);
+        if opacity <= 0.005 || trace(Some(stroke), time) <= 0.0 {
+            return;
+        }
+        let start = spline.start_alpha.sample(time);
+        let end = start + trace(Some(stroke), time) * (spline.end_alpha.sample(time) - start);
         let spline_path = spline.spline_path.sample(time);
 
         // Compute the direction of our alphate the direction of our alpha.
@@ -152,8 +198,9 @@ pub(crate) fn arrows(encoder: &mut Encoder, scene: &Scene, time: f32, _size: (u3
             Vec2::new(-1.0, -1.0),
         ];
         let size = SCALE * stroke.weight.sample(time).sample(end);
-        let color = stroke.color.sample(time);
-        let map = |v| MeshVertex::new(rotate * size * v + last, Vec2::ZERO, color.sample(end));
+        let color = stroke.color.sample(time).sample(end);
+        let color = color.with_alpha(color.alpha * opacity);
+        let map = |v| MeshVertex::new(rotate * size * v + last, Vec2::ZERO, color);
         let vertices = VERTICES.into_iter().map(map).collect();
         let command = RenderCommand::Polygon { vertices };
         encoder.add_command(id, command, z_index);

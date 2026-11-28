@@ -103,6 +103,9 @@ impl Default for Fill {
 pub struct Stroke {
     pub color: Timeline<Along<Color>>,
     pub weight: Timeline<Along<f32>>,
+
+    /// Fraction of the spline, from `start_alpha` to `end_alpha`, that the stroke draws.
+    pub trace: Timeline<f32>,
 }
 
 impl Stroke {
@@ -114,6 +117,7 @@ impl Stroke {
         Self {
             color: color.into().inner(),
             weight: weight.into().inner(),
+            trace: 1.0.into(),
         }
     }
 
@@ -143,6 +147,7 @@ impl Default for Stroke {
         Self {
             weight: Timeline::constant(0.025).along().into(),
             color: Timeline::constant(Color::WHITE).along().into(),
+            trace: 1.0.into(),
         }
     }
 }
@@ -152,9 +157,7 @@ impl Default for Stroke {
 /// Struct that renderers can opt into. Commonly animated by story
 /// system to introduce an object.
 pub struct Visibility {
-    /// Ranges from zero to one based on how visible the object is. Often the
-    /// alpha is proportional to the cube of this value, even though this time
-    /// line is applied, so that fill comes after stroke.
+    /// Ranges from zero to one based on how visible the object is.
     pub amount: Timeline<f32>,
 
     /// Z_index is the depth of an object. Higher z_index means higher view

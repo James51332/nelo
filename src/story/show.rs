@@ -39,49 +39,92 @@ impl Action for Hide {
         let duration = stage.duration();
         let easing = stage.easing();
 
-        // Get the entity or return if there is not one.
+        // Fade out from the current opacity.
+        if let Some(mut entity) = stage.scene().get(id) {
+            let visibility = entity.get_or_default::<Visibility>();
+            let before = visibility.amount.clone();
+            let from = before.sample(time);
+            let after = Timeline::keyframes(from)
+                .at(time, from)
+                .ease_at(time + duration, 0.0, easing)
+                .build();
+
+            entity.visibility(Timeline::branch(time, before, after));
+        }
+    }
+}
+
+// ----- Write -----
+
+/// Width of the writing pen as a fraction of the camera height, so it looks the same
+/// at any zoom.
+const PEN: f32 = 0.0012;
+
+/// Fraction of the write spent tracing outlines when there is a fill.
+const TRACE: f32 = 0.75;
+
+/// Fraction of the write at which the fill starts fading in behind the pen.
+const FILL: f32 = 0.3;
+
+/// Traces the outline, then fades the fill in behind it. Filled entities without a
+/// stroke get a pen stroke which lifts away as the fill completes.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Write;
+
+impl Action for Write {
+    fn apply(&self, id: EntityId, mut stage: Stage) {
+        let time = stage.cursor();
+        let duration = stage.duration();
+        let easing = stage.easing();
+        let pen = stage.scene().camera().height.clone().map(|h| PEN * h);
+
         let Some(mut entity) = stage.scene().get(id) else {
             return;
         };
 
-        // Multiply alpha for fill and stroke during the interval of this hide.
-        // After the animation, visibility takes over.
-        let multiply = Timeline::keyframes(1.0)
-            .at(time, 1.0)
-            .ease_at(time + duration, 0.0, easing)
-            .step_at(time + duration, 1.0)
-            .build();
+        // A ramp from 0 to 1 over a fraction of the write.
+        let ramp = |from: f32, to: f32| {
+            Timeline::keyframes(0.0)
+                .at(time + from * duration, 0.0)
+                .ease_at(time + to * duration, 1.0, easing)
+                .build()
+        };
 
-        // Operate on fill and stroke. We fade for hiding to avoid quick unwrites.
-        if let Some(fill) = entity.get::<Fill>() {
-            let multiply = multiply.clone();
-            let old = fill.color.clone();
-            fill.color = Timeline::dynamic(move |t: f32| {
-                let multiplier = multiply.clone();
-                let color = old.sample(t);
-                color.with_alpha(color.alpha * multiplier.sample(t))
-            });
-        }
-
-        if let Some(stroke) = entity.get::<Stroke>() {
-            let old = stroke.color.clone();
-            stroke.color = Timeline::dynamic(move |t: f32| {
-                let multiplier = multiply.clone();
-                old.sample(t)
-                    .map(move |c| c.with_alpha(c.alpha * multiplier.sample(t)))
-            });
-        }
-
-        // After the fill and stroke are animated away, they reset, but visibility
-        // jumps to zero.
+        // Opaque for the whole write.
         let visibility = entity.get_or_default::<Visibility>();
         let before = visibility.amount.clone();
-        let after = Timeline::keyframes(1.0)
-            .at(time + duration, 1.0)
-            .step_at(time + duration, 0.0)
-            .build();
+        entity = entity.visibility(Timeline::branch(time, before, 1.0));
 
-        visibility.amount = before.multiply(after);
+        // Fade the fill in behind the pen.
+        let fill = entity.get::<Fill>().map(|fill| {
+            let alpha = Timeline::branch(time, 1.0, ramp(FILL, 1.0));
+            let color = fill.color.clone();
+            let old = color.clone();
+            fill.color = Timeline::dynamic(move |t| {
+                let c = old.sample(t);
+                c.with_alpha(c.alpha * alpha.sample(t))
+            });
+            color
+        });
+
+        // Trace an existing stroke, or a pen that lifts away and stops drawing at the end.
+        match (entity.get::<Stroke>(), fill) {
+            (Some(stroke), fill) => {
+                let to = if fill.is_some() { TRACE } else { 1.0 };
+                stroke.trace = Timeline::branch(time, stroke.trace.clone(), ramp(0.0, to));
+            }
+            (None, Some(color)) => {
+                let lift = Timeline::keyframes(1.0)
+                    .at(time + TRACE * duration, 1.0)
+                    .ease_at(time + duration, 0.0, easing)
+                    .build();
+                let mut stroke = Stroke::new(color, pen.multiply(lift));
+                stroke.trace =
+                    ramp(0.0, TRACE).multiply(Timeline::branch(time + duration, 1.0, 0.0));
+                entity.attach(stroke);
+            }
+            (None, None) => (),
+        }
     }
 }
 
@@ -98,6 +141,14 @@ impl Story {
 
     pub fn show_slice(&mut self, ids: &[EntityId]) -> &mut Self {
         self.apply(Show::default(), ids)
+    }
+
+    pub fn write(&mut self, id: EntityId) -> &mut Self {
+        self.write_slice(&[id])
+    }
+
+    pub fn write_slice(&mut self, ids: &[EntityId]) -> &mut Self {
+        self.apply(Write, ids)
     }
 
     pub fn hide(&mut self, id: EntityId) -> &mut Self {

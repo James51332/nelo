@@ -1,6 +1,7 @@
 //! Helper methods to render circles
 
 use crate::render::batch::RenderCommand;
+use crate::render::renderer::spline::{opacity, trace};
 use crate::render::{Encoder, Polyline};
 use crate::scene::{Circle, Fill, Scene, Stroke, Visibility};
 use crate::timeline::Path;
@@ -12,18 +13,16 @@ pub(crate) fn circles(encoder: &mut Encoder, scene: &Scene, t: f32, _size: (u32,
     items.into_iter().for_each(|(id, _)| {
         let affine = scene.world_transform(id, t);
 
-        // Visibility changes opacity for background and stroke length.
         let visibility = scene.component::<Visibility>(id);
-        let vis_amount = visibility.map_or(1.0, |v| v.amount.sample(t).clamp(0.0, 1.0));
+        let opacity = opacity(visibility, t);
         let z_index = visibility.map_or(0.0, |v| v.z_index.sample(t));
-        if vis_amount < 0.005 {
+        if opacity < 0.005 {
             return;
         }
 
         if let Some(fill) = scene.component::<Fill>(id) {
             let mut color = fill.color.sample(t);
-            // Apply a quad easing. This just looks better.
-            color.alpha *= vis_amount * vis_amount * vis_amount;
+            color.alpha *= opacity;
             let command = RenderCommand::Circle {
                 transform: affine.clone(),
                 color,
@@ -32,14 +31,17 @@ pub(crate) fn circles(encoder: &mut Encoder, scene: &Scene, t: f32, _size: (u32,
             encoder.add_command(id, command, z_index);
         }
 
-        if let Some(stroke) = scene.component::<Stroke>(id) {
+        if let Some(stroke) = scene.component::<Stroke>(id)
+            && trace(Some(stroke), t) > 0.0
+        {
             // Generate the path and flatten it.
             let path = Path::circle().map(move |v| affine.matrix2 * v + affine.translation);
-            let polyline = Polyline::flatten(&path, 0.0, vis_amount, scene.sample_height(t));
+            let trace = trace(Some(stroke), t);
+            let polyline = Polyline::flatten(&path, 0.0, trace, scene.sample_height(t));
 
             // Generate the render command and submit.
-            let close = vis_amount >= 0.995;
-            let commands = RenderCommand::polyline(polyline, close, t, None, Some(stroke));
+            let close = trace >= 0.995;
+            let commands = RenderCommand::polyline(polyline, close, t, None, Some(stroke), opacity);
             for command in commands.into_iter() {
                 encoder.add_command(id, command, z_index);
             }
