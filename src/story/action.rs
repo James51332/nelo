@@ -1,7 +1,7 @@
 //! An action is a predefined animation which can be applied to a scene.
 
 use crate::{
-    scene::{EntityId, Scene},
+    scene::{EntityId, Hierarchy, Scene},
     timeline::Easing,
 };
 
@@ -66,6 +66,46 @@ impl Timing {
             target: Some(Target::Roots),
         }
     }
+
+    /// Start times, beginning at `start`, of each entity the action is applied to. Groups split
+    /// into their children when targeting leaves. Each animation lasts `duration`, so the
+    /// run ends at the last start plus `duration`.
+    pub fn schedule(
+        &self,
+        h: &Hierarchy,
+        ids: &[EntityId],
+        target: Target,
+        start: f32,
+    ) -> Vec<(EntityId, f32)> {
+        let mut starts = Vec::new();
+        self.schedule_from(h, ids, target, start, &mut starts);
+        starts
+    }
+
+    /// Pushes starts beginning at `t` and returns the start of the last leaf.
+    fn schedule_from(
+        &self,
+        h: &Hierarchy,
+        ids: &[EntityId],
+        target: Target,
+        mut t: f32,
+        starts: &mut Vec<(EntityId, f32)>,
+    ) -> f32 {
+        for (i, &id) in ids.iter().enumerate() {
+            let split = matches!(target, Target::Leaves) && h.has_children(id);
+            if split {
+                t = self.schedule_from(h, &h.children(id), target, t, starts);
+            } else {
+                starts.push((id, t));
+            }
+
+            if i + 1 < ids.len() {
+                t += if split { self.group_step } else { self.step };
+            }
+        }
+
+        t
+    }
 }
 
 // ----- Stage -----
@@ -102,5 +142,29 @@ impl<'a> Stage<'a> {
 
     pub fn easing(&self) -> Easing {
         self.easing
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schedule_staggers_leaves_and_groups() {
+        let mut scene = Scene::new();
+        let [a, b, c, d] = [(); 4].map(|_| scene.create().id());
+        let g1 = scene.group().add(a).add(b).id();
+        let g2 = scene.group().add(c).add(d).id();
+
+        let starts = Timing::default().schedule(scene.hierarchy(), &[g1, g2], Target::Leaves, 0.0);
+        let expected = [(a, 0.0), (b, 0.1), (c, 1.0), (d, 1.1)];
+        assert_eq!(starts.len(), expected.len());
+        for ((id, t), (eid, et)) in starts.into_iter().zip(expected) {
+            assert_eq!(id, eid);
+            assert!((t - et).abs() < 1e-6, "{t} != {et}");
+        }
+
+        let roots = Timing::default().schedule(scene.hierarchy(), &[g1, g2], Target::Roots, 0.0);
+        assert_eq!(roots, vec![(g1, 0.0), (g2, 0.1)]);
     }
 }

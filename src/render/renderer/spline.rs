@@ -4,6 +4,23 @@ use crate::render::{Encoder, MeshVertex, Polyline, RenderCommand, StrokeVertex};
 use crate::scene::{Arrow, Fill, Scene, Spline, Stroke, Visibility};
 use glam::{Affine2, Mat2, Vec2};
 
+// ----- Polyline -----
+
+impl Polyline {
+    /// Flattens a spline in world space, drawn from `start_alpha` to `vis` of the way
+    /// to `end_alpha`.
+    pub fn from_spline(spline: &Spline, affine: Affine2, scale: f32, time: f32, vis: f32) -> Self {
+        let start = spline.start_alpha.sample(time);
+        let end = spline.end_alpha.sample(time);
+        let end = start + vis * (end - start);
+        let path = spline
+            .spline_path
+            .sample(time)
+            .map(move |v| affine.matrix2 * v + affine.translation);
+        Self::flatten(&path, start, end, scale)
+    }
+}
+
 // ----- RenderCommand -----
 
 impl RenderCommand {
@@ -28,16 +45,7 @@ impl RenderCommand {
             return Vec::new();
         }
 
-        // Flatten into a polyline and return commands for that.
-        let start = spline.start_alpha.sample(time);
-        let end = spline.end_alpha.sample(time);
-        let end = start + vis * (end - start);
-        let path = spline
-            .spline_path
-            .sample(time)
-            .map(move |v| affine.matrix2 * v + affine.translation);
-        let polyline = Polyline::flatten(&path, start, end, scale);
-
+        let polyline = Polyline::from_spline(spline, affine, scale, time, vis);
         Self::polyline(polyline, spline.close.sample(time), time, fill, stroke)
     }
 

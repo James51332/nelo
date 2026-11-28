@@ -71,19 +71,15 @@ pub(crate) fn glyphs(batch: &mut Encoder, scene: &Scene, time: f32, _size: (u32,
         };
 
         // Convert the splines into polylines.
-        let mut polylines: Vec<(Polyline, bool)> = Vec::new();
-        for spline in glyph.contours.iter() {
-            let start = spline.start_alpha.sample(time);
-            let end = spline.end_alpha.sample(time);
-            let end = start + (end - start) * stroke_vis;
-            let path = spline
-                .spline_path
-                .sample(time)
-                .map(move |v| affine.matrix2 * v + affine.translation);
-            let close = spline.close.sample(time);
-            let polyline = Polyline::flatten(&path, start, end, scene.sample_height(time));
-            polylines.push((polyline, close));
-        }
+        let scale = scene.sample_height(time);
+        let polylines: Vec<(Polyline, bool)> = glyph
+            .contours
+            .iter()
+            .map(|spline| {
+                let polyline = Polyline::from_spline(spline, affine, scale, time, stroke_vis);
+                (polyline, spline.close.sample(time))
+            })
+            .collect();
 
         // Get the z-index.
         let z_index = visibility.map_or(0.0, |v| v.z_index.sample(time));

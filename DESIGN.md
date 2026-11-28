@@ -54,9 +54,9 @@ A stateless, timeline-driven animation engine for explorable visual animations.
     * [x] Checkpoints
 * [ ] Theming
 * [ ] Geometry Cache
-* [ ] Viewer
-    * [ ] Hot Reloading
-    * [ ] WASM Viewer
+* [x] Viewer
+    * [x] Hot Reloading
+    * [x] WASM Viewer
     * [ ] Slideshow Mode (via Checkpoints)
 * [ ] Input 
     * [ ] From Timelines

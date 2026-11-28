@@ -43,50 +43,20 @@ impl Story {
         ids: &[EntityId],
         timing: &Timing,
     ) -> &mut Self {
-        // Determine how we are applying. Specified target takes precedent, but usually None.
+        // Specified target takes precedent, but usually None.
         let target = timing.target.unwrap_or(T::target());
-        let initial_time = self.cursor;
+        let start = self.cursor;
+        let starts = timing.schedule(self.scene.hierarchy(), ids, target, start);
 
-        // Iterate over the given entity list.
-        for (i, &id) in ids.iter().enumerate() {
-            let has_children = self.scene.hierarchy().has_children(id);
-
-            match target {
-                // If we are group and asked to split, then apply recursively to children.
-                Target::Leaves if has_children => {
-                    // Applying with timing will add the steps and the duration of last.
-                    self.apply_with_timing(action, &self.scene.hierarchy().children(id), timing);
-
-                    // Remove the duration of the last.
-                    self.cursor -= timing.duration;
-
-                    // If we have another id, add step.
-                    if i + 1 < ids.len() {
-                        self.cursor += timing.group_step;
-                    }
-                }
-
-                // Otherwise, just apply to this entity and move the cursor.
-                _ => {
-                    let duration = timing.duration;
-                    let easing = timing.easing;
-                    let stage = Stage::new(&mut self.scene, self.cursor, duration, easing);
-                    action.apply(id, stage);
-
-                    if i + 1 < ids.len() {
-                        self.cursor += timing.step;
-                    }
-                }
-            }
+        for &(id, t) in starts.iter() {
+            let stage = Stage::new(&mut self.scene, t, timing.duration, timing.easing);
+            action.apply(id, stage);
         }
 
-        // Add the duration of the last.
-        if !ids.is_empty() {
-            self.cursor += timing.duration;
+        if let Some(&(_, last)) = starts.last() {
+            self.cursor = last + timing.duration;
         }
-
-        // Set the last cursor at the end (overwrite any recursive calls).
-        self.prev_cursor = Some(initial_time);
+        self.prev_cursor = Some(start);
 
         self
     }

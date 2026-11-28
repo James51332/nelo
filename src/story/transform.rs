@@ -29,7 +29,7 @@ impl Action for Step {
                 Step::Translate(blended.shift(time))
             }
             Step::Scale(timeline) => {
-                let blended = Timeline::keyframes(Timeline::constant(0.0))
+                let blended = Timeline::keyframes(Timeline::constant(1.0))
                     .ease_at(duration, timeline, easing)
                     .build()
                     .flatten();
