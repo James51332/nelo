@@ -6,14 +6,21 @@ pub struct Playback {
     scene: Scene,
     length: Option<f32>,
     name: Option<String>,
+    marks: Option<Vec<(String, f32)>>,
 }
 
 impl Playback {
-    pub fn new(scene: Scene, length: Option<f32>, name: Option<String>) -> Self {
+    pub fn new(
+        scene: Scene,
+        length: Option<f32>,
+        name: Option<String>,
+        marks: Option<Vec<(String, f32)>>,
+    ) -> Self {
         Self {
             scene,
             length,
             name,
+            marks,
         }
     }
 
@@ -43,10 +50,19 @@ impl Playback {
         self.name = Some(name);
         self
     }
+
+    pub fn marks(&self) -> Option<&Vec<(String, f32)>> {
+        self.marks.as_ref()
+    }
+
+    pub fn with_marks(mut self, marks: Vec<(String, f32)>) -> Self {
+        self.marks = Some(marks);
+        self
+    }
 }
 
 impl From<Scene> for Playback {
     fn from(scene: Scene) -> Self {
-        Self::new(scene, None, None)
+        Self::new(scene, None, None, None)
     }
 }

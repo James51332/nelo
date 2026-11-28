@@ -23,6 +23,9 @@ pub struct Story {
     scene: Scene,
     cursor: f32,
     prev_cursor: Option<f32>,
+
+    // Track the marks that have been made.
+    marks: Vec<(String, f32)>,
 }
 
 impl Story {
@@ -118,6 +121,11 @@ impl Story {
         };
         self.apply_with_timing(&Hide, &self.scene.entities(), &timing)
     }
+
+    pub fn mark(&mut self, name: &str) -> &mut Self {
+        self.marks.push((name.into(), self.cursor));
+        self
+    }
 }
 
 impl Scene {
@@ -127,12 +135,13 @@ impl Scene {
             scene: self,
             cursor: 0.0,
             prev_cursor: None,
+            marks: Vec::new(),
         }
     }
 }
 
 impl From<Story> for Playback {
     fn from(story: Story) -> Playback {
-        Playback::new(story.scene, Some(story.cursor), None)
+        Playback::new(story.scene, Some(story.cursor), None, Some(story.marks))
     }
 }

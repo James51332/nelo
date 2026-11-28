@@ -50,11 +50,8 @@ A stateless, timeline-driven animation engine for explorable visual animations.
     * [x] Images
 * [x] Storyboard
     * [x] Actions
-    * [ ] Transformations
-    * [ ] Checkpoints
-
-## future goals
-
+    * [x] Transformations
+    * [x] Checkpoints
 * [ ] Theming
 * [ ] Geometry Cache
 * [ ] Viewer
