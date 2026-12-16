@@ -93,6 +93,10 @@ impl App {
     pub fn render(&mut self, surface_view: &TextureView) {
         // See if we need to update the playback.
         if self.catalog.stale() || self.stale {
+            // Drop the current playback before asking for a new one: a hot
+            // reloaded catalog may be about to unload the code it points into.
+            drop(self.renderer.take_playback());
+
             if let Some(playback) = self.catalog.playback(&self.active) {
                 // Update the canvas aspect ratio.
                 self.canvas

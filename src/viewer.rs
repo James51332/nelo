@@ -205,6 +205,9 @@ impl Viewer {
         event_loop
             .run_app(&mut self)
             .expect("Unexpected event loop failure!");
+
+        // Drop to prevent crash on exit.
+        drop(self);
     }
 }
 

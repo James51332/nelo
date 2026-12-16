@@ -8,6 +8,8 @@ pub trait Catalog {
 
     fn playback(&mut self, name: &String) -> Option<Playback>;
 
+    /// Whether the current playback must be regenerated. When this returns
+    /// true the viewer drops its current playback before calling `playback`.
     fn stale(&self) -> bool {
         false
     }

@@ -21,7 +21,7 @@ pub struct Renderer {
     queue: Queue,
     format: TextureFormat,
 
-    playback: Playback,
+    playback: Option<Playback>,
     camera_buffer: CameraBuffer,
     msaa_texture: Texture,
 
@@ -53,7 +53,7 @@ impl Renderer {
             queue,
             format,
 
-            playback,
+            playback: Some(playback),
             camera_buffer,
             msaa_texture,
 
@@ -62,17 +62,28 @@ impl Renderer {
         }
     }
 
-    /// Sets the playback and returns the old playback.
-    pub fn set_playback(&mut self, playback: Playback) -> Playback {
-        std::mem::replace(&mut self.playback, playback)
+    /// Sets the playback and returns the old playback, if any.
+    pub fn set_playback(&mut self, playback: Playback) -> Option<Playback> {
+        self.playback.replace(playback)
+    }
+
+    /// Removes the playback, leaving nothing to render until a new one is set.
+    ///
+    /// A hot reloaded playback must be dropped this way before its library is
+    /// unloaded, since its signals point into the library's code.
+    pub fn take_playback(&mut self) -> Option<Playback> {
+        self.playback.take()
     }
 
     // Renders the scene to the assigned frame and presents the frame if possible.
     // Uses all renderers and supplies them the data according to their geometry
     // filter.
     pub fn render(&mut self, view: &TextureView, t: f32) {
+        let Some(playback) = &self.playback else {
+            return;
+        };
         let size = (view.texture().width(), view.texture().height());
-        let scene = self.playback.scene();
+        let scene = playback.scene();
 
         // Get a valid view over our MSAA texture.
         let msaa_size = (self.msaa_texture.width(), self.msaa_texture.height());
@@ -87,7 +98,7 @@ impl Renderer {
         {
             let mut encoder = self.batch.encoder();
             for renderer in self.renderers.iter() {
-                renderer(&mut encoder, self.playback.scene(), t, size);
+                renderer(&mut encoder, scene, t, size);
             }
         }
 
