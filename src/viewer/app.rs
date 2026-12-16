@@ -4,7 +4,7 @@ use crate::export::{Export, VideoExport};
 use crate::render::Renderer;
 use crate::viewer::{Canvas, Catalog, UiRenderer};
 use egui::{CentralPanel, Frame, Id, Panel, Slider, SliderClamping, TextureId, load::SizedTexture};
-use egui::{Image, Rect, Vec2};
+use egui::{Image, Key, Rect, Vec2};
 use egui_wgpu::ScreenDescriptor;
 use std::sync::Arc;
 use std::time::Instant;
@@ -149,8 +149,15 @@ impl App {
                         ui.add(
                             Slider::new(&mut self.time, 0.0..=self.length.unwrap_or(30.0))
                                 .clamping(SliderClamping::Never)
-                                .step_by(0.001),
+                                .step_by(0.01)
+                                .fixed_decimals(2),
                         );
+
+                        ui.input(|r| {
+                            if r.key_pressed(Key::Space) {
+                                self.playing = !self.playing;
+                            }
+                        });
 
                         // Show the dropdown.
                         let mut next = self.active.clone();
