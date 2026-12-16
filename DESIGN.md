@@ -52,6 +52,11 @@ A stateless, timeline-driven animation engine for explorable visual animations.
     * [x] Actions
     * [x] Transformations
     * [x] Checkpoints
+    * [ ] Morphing
+    * [ ] Positioning
+    * [ ] Bounds
+    * [ ] Outline
+    * [ ] LaTeX Select
 * [ ] Theming
 * [ ] Geometry Cache
 * [x] Viewer
