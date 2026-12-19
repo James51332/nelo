@@ -3,6 +3,7 @@
 use crate::render::{MeshVertex, RenderCommand, StrokeVertex};
 use crate::scene::Color;
 use glam::prelude::*;
+use lyon::path::FillRule;
 use lyon::{
     math::Point,
     path::{BuilderWithAttributes, LineCap, LineJoin, Path},
@@ -52,7 +53,7 @@ impl FillBuilder {
 
         // Perform the tesselation
         let mut tesselator = FillTessellator::new();
-        let options = FillOptions::tolerance(BUILDER_TOLERANCE);
+        let options = FillOptions::tolerance(BUILDER_TOLERANCE).with_fill_rule(FillRule::NonZero);
         let result = tesselator.tessellate_with_ids(
             path.id_iter(),
             &path,

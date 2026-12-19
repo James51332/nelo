@@ -21,6 +21,7 @@ pub enum Label {
     Line,
     Rect,
     Path,
+    Name(String),
 }
 
 impl From<char> for Label {
