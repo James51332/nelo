@@ -30,6 +30,18 @@ impl From<char> for Label {
     }
 }
 
+impl From<String> for Label {
+    fn from(value: String) -> Self {
+        Self::Name(value)
+    }
+}
+
+impl From<&str> for Label {
+    fn from(value: &str) -> Self {
+        Self::Name(value.to_string())
+    }
+}
+
 // ----- Circle -----
 
 /// A circle has no attached data. It has a radius of 1 but can

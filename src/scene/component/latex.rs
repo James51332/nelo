@@ -205,7 +205,6 @@ impl Scene {
         if !tags.is_empty() {
             self.group_tags(id, item_tags)
         }
-
         GroupRef::new(self, id)
     }
 
@@ -230,6 +229,7 @@ impl Scene {
                 _ => {
                     let subgroup = self.create().attach(Label::Name(tag.clone())).id();
                     self.hierarchy.add_child(id, subgroup);
+                    self.hierarchy.add_child(subgroup, child);
                     current = Some((tag, subgroup));
                 }
             }
@@ -295,14 +295,14 @@ fn extract_tags(tex: &str, tags: &mut Vec<String>) -> String {
         };
 
         // Add the appropriate content and process nested tags.
-        tags.push(name.into());
         let index = tags.len();
+        tags.push(name.into());
         let inner = extract_tags(&content[..end], tags);
         out.push_str(r"\textcolor{#01");
         out.push_str(&format!("{:04x}", index));
-        out.push_str("}{{}");
-        out.push_str(&inner); // Pad inner with extra "{}" on each side for latex parsing
-        out.push_str("{}}");
+        out.push_str("}{");
+        out.push_str(inner.trim()); // Pad inner with extra "{}" on each side for latex parsing
+        out.push_str("}");
 
         rest = &content[end + 2..];
     }
@@ -318,7 +318,7 @@ fn style(color: TexColor, tags: &Vec<String>) -> (Color, Option<String>) {
     if r == 1 {
         let index = byte(color.g) << 8 | byte(color.b);
         if let Some(tag) = tags.get(index) {
-            return (Color::WHITE, Some(tag.clone()));
+            return (Color::srgb(0.0, 1.0, 0.0), Some(tag.clone()));
         }
     }
 
